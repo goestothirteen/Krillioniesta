@@ -307,23 +307,28 @@ def forfeit_list(items: list[tuple[int, str, str | None]], owed: list[Owed] | No
 
 
 def link_steps(username: str | None, seen: bool, invite: str) -> str:
-    """How to get your typed answers into the group: link your name, then add the bot's owner."""
-    after = (
-        "Once a dive closes, your answers show in the question-by-question post of every group "
-        "where you pasted that day's result. /unlink to stop."
-    )
-    if username and seen:
-        return f"🔗 Linked as <b>@{escape(username)}</b>, and I can see your answers. All set!\n\n{after}"
-    first = (
-        f"✅ <b>Step 1:</b> linked as <b>@{escape(username)}</b>" if username else
-        "1️⃣ <b>Link your name.</b> Send /link followed by your Krillion username, e.g. /link squidfan"
-    )
+    """Where this person stands, then always the two steps, so the rest of the group can follow them."""
     where = f'<a href="{escape(invite)}">Tap here to add</a>' if invite else "Add"
-    second = (
-        f"2️⃣ <b>Connect on Krillion.</b> {where} the bot's owner, since I read answers from their Friends page. "
-        "Sign in with Google, tap Add friend, and leave “Share my answers with friends” on."
-    )
-    return "\n\n".join(["🔗 <b>Show your answers in the group: 2 steps</b>", first, second, after])
+    if username and seen:
+        status = f"✅ You're linked as <b>@{escape(username)}</b> and I can see your answers. All set!"
+        title = "👥 <b>Everyone else: show your answers here in 2 steps</b>"
+    elif username:
+        status = f"✅ You're linked as <b>@{escape(username)}</b>. Step 1 done, now do step 2."
+        title = "🔗 <b>Show your answers in the group: 2 steps</b>"
+    else:
+        status = ""
+        title = "🔗 <b>Show your answers in the group: 2 steps</b>"
+    parts = [
+        status,
+        title,
+        "1️⃣ <b>Link your name.</b> Send /link followed by your Krillion username, e.g. /link squidfan",
+        f"2️⃣ <b>Connect on Krillion.</b> {where} the bot's owner, since I read answers from their "
+        "Friends page. Sign in with Google, tap Add friend, and leave "
+        "“Share my answers with friends” on.",
+        "Once a dive closes, your answers show in the question-by-question post of every group "
+        "where you pasted that day's result. /unlink to stop.",
+    ]
+    return "\n\n".join(p for p in parts if p)
 
 
 def tier_legend() -> str:
