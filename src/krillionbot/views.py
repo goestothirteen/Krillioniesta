@@ -313,7 +313,7 @@ def link_steps(username: str | None, seen: bool, invite: str) -> str:
         status = f"✅ You're linked as <b>@{escape(username)}</b> and I can see your answers. All set!"
         title = "👥 <b>Everyone else: show your answers here in 2 steps</b>"
     elif username:
-        status = f"✅ You're linked as <b>@{escape(username)}</b>. Step 1 done, now do step 2."
+        status = f"✅ You're linked as <b>@{escape(username)}</b>. Make sure you've done step 1 too."
         title = "🔗 <b>Show your answers in the group: 2 steps</b>"
     else:
         status = ""
@@ -321,10 +321,11 @@ def link_steps(username: str | None, seen: bool, invite: str) -> str:
     parts = [
         status,
         title,
-        "1️⃣ <b>Link your name.</b> Send /link followed by your Krillion username, e.g. /link squidfan",
-        f"2️⃣ <b>Connect on Krillion.</b> {where} the bot's owner, since I read answers from their "
-        "Friends page. Sign in with Google, tap Add friend, and leave "
+        f"1️⃣ <b>On Krillion:</b> {where} the bot's owner, since I read answers from their Friends page. "
+        "Sign in with Google, choose a username if it asks, then tap Add friend. Leave "
         "“Share my answers with friends” on.",
+        "2️⃣ <b>Back here:</b> send /link followed by your <b>Krillion</b> username (not your Telegram one), "
+        "e.g. /link squidfan. It's the @name at the top of your Krillion Friends page.",
         "Once a dive closes, your answers show in the question-by-question post of every group "
         "where you pasted that day's result. /unlink to stop.",
     ]
@@ -347,7 +348,7 @@ HELP = (
     "/me — your own stats\n"
     "/forfeit — the forfeit jar (add / remove). Lowest weekly total draws one; "
     "/forfeit done ticks yours off.\n"
-    "/link yourname — your Krillion username, so your typed answers show after the dive closes. "
+    "/link yourname — your Krillion username (not Telegram), so your typed answers show after the dive closes. "
     "/unlink to stop\n"
     "/undo — remove your own last paste if it was wrong\n"
     "/clear — admins: clear a dive, or everything\n"

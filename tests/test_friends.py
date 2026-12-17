@@ -169,11 +169,12 @@ async def test_link_reply_teaches_the_two_steps(store: Store):
         return replies[-1]
 
     text = await link(None)
-    assert "1️⃣ <b>Link your name.</b>" in text and "2️⃣" in text
+    assert "1️⃣ <b>On Krillion:</b>" in text and "2️⃣" in text
     assert '<a href="https://krillion.io/friends#invite=abc">' in text
+    assert text.index("Add friend") < text.index("/link squidfan")  # they learn their name on Krillion first
     assert "Krillion username" in await link("two words") and await store.krillion_username(1) is None
     text = await link("@Zoey")
-    assert "linked as <b>@zoey</b>. Step 1 done" in text and "2️⃣" in text
+    assert "linked as <b>@zoey</b>. Make sure you've done step 1" in text and "2️⃣" in text
     await store.save_answers(118, "zoey", ["flamingo"])
     text = await link(None)
     assert "All set" in text and "Everyone else" in text  # still teaches the rest of the group
