@@ -14,6 +14,8 @@ class Settings(BaseSettings):
     wrap_minutes_before_reset: int = 10
     # The owner's saved Krillion sign-in, for friends' typed answers. Empty turns that off.
     krillion_session: str = ""
+    # The owner's Krillion friend-invite link, shown in the /link steps.
+    krillion_invite: str = ""
     log_level: str = "INFO"
 
 

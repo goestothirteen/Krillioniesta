@@ -7,7 +7,7 @@ from aiogram import Bot, F, Router
 from aiogram.enums import ChatMemberStatus, ChatType
 from aiogram.exceptions import TelegramBadRequest, TelegramForbiddenError
 from aiogram.filters import Command, CommandObject
-from aiogram.types import CallbackQuery, ChatMemberUpdated, Message, User
+from aiogram.types import CallbackQuery, ChatMemberUpdated, LinkPreviewOptions, Message, User
 
 from . import views
 from .config import Settings
@@ -325,26 +325,25 @@ async def on_pastehelp(msg: Message) -> None:
 
 
 @router.message(Command("link"))
-async def on_link(msg: Message, command: CommandObject, store: Store) -> None:
+async def on_link(msg: Message, command: CommandObject, store: Store, settings: Settings) -> None:
     """Opt in: your Krillion username, so your typed answers appear once a dive has closed."""
     if msg.from_user is None:
         return
     arg = (command.args or "").strip()
-    if not arg:
-        mine = await store.krillion_username(msg.from_user.id)
-        now = f"You're linked as <b>@{views.escape(mine)}</b>." if mine else "You're not linked yet."
-        await msg.reply(f"{now}\nSend /link followed by your Krillion username, e.g. /link squidfan")
-        return
-    username = clean_username(arg)
-    if username is None:
-        await msg.reply("That doesn't look like a Krillion username. It's the @name on your Friends page.")
-        return
-    if not await store.link_krillion(msg.from_user.id, username):
-        await msg.reply(f"@{views.escape(username)} is already linked to someone else.")
-        return
+    if arg:
+        username = clean_username(arg)
+        if username is None:
+            await msg.reply("That isn't a Krillion username. It's the @name on your Friends page.")
+            return
+        if not await store.link_krillion(msg.from_user.id, username):
+            await msg.reply(f"@{views.escape(username)} is already linked to someone else.")
+            return
+    else:
+        username = await store.krillion_username(msg.from_user.id)
+    seen = username is not None and await store.answers_seen(username)
     await msg.reply(
-        f"🔗 Linked to <b>@{views.escape(username)}</b>. Once a dive closes, your answers show in the "
-        "question-by-question post of every group where you pasted that day's result. /unlink to stop."
+        views.link_steps(username, seen, settings.krillion_invite),
+        link_preview_options=LinkPreviewOptions(is_disabled=True),
     )
 
 

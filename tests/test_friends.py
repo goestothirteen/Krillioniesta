@@ -1,10 +1,12 @@
+from types import SimpleNamespace
+
 import pytest
 from aiohttp import web
 
 from krillionbot import friends, scheduler, views
 from krillionbot.db import Player, Store
 from krillionbot.friends import FriendsError, clean_username, fetch_friends, parse_friends, remember_answers
-from krillionbot.handlers import render_questions, render_questions_card
+from krillionbot.handlers import on_link, render_questions, render_questions_card
 
 STRIP = "🦑🦑🦑🏮🦑🦑🐟"
 
@@ -151,3 +153,27 @@ def test_split_message():
     assert views.split_message("a\n\nb") == ["a\n\nb"]
     assert views.split_message("aaaa\n\nbbbb", 6) == ["aaaa", "bbbb"]
     assert views.split_message("aaa\nbbb\nccc", 7) == ["aaa\nbbb", "ccc"]
+
+
+async def test_link_reply_teaches_the_two_steps(store: Store):
+    replies = []
+
+    async def reply(text, **_):
+        replies.append(text)
+
+    msg = SimpleNamespace(from_user=SimpleNamespace(id=1), reply=reply)
+    settings = SimpleNamespace(krillion_invite="https://krillion.io/friends#invite=abc")
+
+    async def link(args):
+        await on_link(msg, SimpleNamespace(args=args), store, settings)
+        return replies[-1]
+
+    text = await link(None)
+    assert "1️⃣ <b>Link your name.</b>" in text and "2️⃣" in text
+    assert '<a href="https://krillion.io/friends#invite=abc">' in text
+    assert "Krillion username" in await link("two words") and await store.krillion_username(1) is None
+    text = await link("@Zoey")
+    assert "✅ <b>Step 1:</b> linked as <b>@zoey</b>" in text and "2️⃣" in text
+    await store.save_answers(118, "zoey", ["flamingo"])
+    text = await link(None)
+    assert "All set" in text and "2️⃣" not in text

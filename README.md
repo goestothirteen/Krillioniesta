@@ -70,7 +70,8 @@ The bot reads the owner's Krillion Friends page (`friends.py`, unofficial, best-
    ```js
    {const put=copy;indexedDB.open('firebaseLocalStorageDb').onsuccess=e=>{e.target.result.transaction('firebaseLocalStorage').objectStore('firebaseLocalStorage').getAll().onsuccess=r=>{const u=r.target.result.map(x=>x.value).find(v=>v?.stsTokenManager&&!v.isAnonymous);if(u){put(u.apiKey+'|'+u.stsTokenManager.refreshToken);console.log('Copied')}else console.log('Not signed in')}}}
    ```
-2. Add it to `.env` on the server as `KRILLION_SESSION='…'`. Treat it like a password: never commit
+2. Add it to `.env` on the server as `KRILLION_SESSION='…'`, and your friend-invite link as
+   `KRILLION_INVITE='…'` so `/link` can show people how to connect. Treat it like a password: never commit
    it or paste it in a chat.
 3. `docker compose up -d --build`, then `docker compose exec bot python -m krillionbot.friends`. It
    says whether the sign-in works and whose answers are visible, without showing any.
