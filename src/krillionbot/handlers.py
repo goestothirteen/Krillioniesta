@@ -53,13 +53,19 @@ async def render_today(store: Store, chat_id: int, dive: int) -> str:
     return views.today_board(dive, results, daily_board(results), players, waiting, live)
 
 
-async def render_questions(store: Store, chat_id: int, dive: int, typed: bool = True) -> str:
-    """Question by question — callers only pass a dive that has already closed (no spoilers)."""
+async def render_questions(
+    store: Store, chat_id: int, dive: int, typed: bool = True, remind: bool = False
+) -> str:
+    """Question by question — callers only pass a dive that has already closed (no spoilers).
+
+    ``remind`` adds a note for linked people whose answers never arrived (the nightly post only).
+    """
     results = await store.results_for_dive(chat_id, dive)
     players = await store.players(chat_id)
     answers = await store.answers(dive) if typed else None
+    missing = await store.links_without_answers(dive) if remind else None
     return views.questions_board(
-        dive, results, daily_board(results), players, await store.prompts(dive), answers
+        dive, results, daily_board(results), players, await store.prompts(dive), answers, missing
     )
 
 

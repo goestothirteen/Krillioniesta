@@ -41,7 +41,8 @@ async def wrap_dive(bot: Bot, store: Store, chat_id: int, dive: int) -> None:
         players = await store.players(chat_id)
         await _send(bot, store, chat_id, views.daily_wrap(dive, results, daily_board(results), players))
         # The dive is over, so the questions can come out.
-        for part in views.split_message(await render_questions(store, chat_id, dive)):
+        breakdown = await render_questions(store, chat_id, dive, remind=True)
+        for part in views.split_message(breakdown):
             await _send(bot, store, chat_id, part)
 
     if dive_date(dive).weekday() == 6:  # Sunday closes the week

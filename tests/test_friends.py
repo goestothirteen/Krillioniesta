@@ -179,3 +179,25 @@ async def test_link_reply_teaches_the_two_steps(store: Store):
     text = await link(None)
     assert "All set" in text and "Everyone else" in text  # still teaches the rest of the group
     assert "1️⃣" in text and "2️⃣" in text and "#invite=abc" in text
+
+
+async def test_linked_people_without_answers_get_one_note(store: Store):
+    for uid, name in [(1, "Mark"), (2, "Zoey"), (3, "Sam"), (4, "Blank")]:
+        await store.upsert_player(-1, Player(uid, name, None))
+        await store.add_result(-1, uid, 118, 415, STRIP)
+    for uid, username in [(1, "markp"), (2, "zoeyy"), (4, "blank")]:  # Sam never linked
+        await store.link_krillion(uid, username)
+
+    # Nothing came in from anyone: the fetch failed, so nobody is blamed.
+    assert "added me" not in await render_questions(store, -1, 118, remind=True)
+
+    await store.save_answers(118, "markp", ["axolotl"] * 7)
+    await store.save_answers(118, "blank", [None] * 7)  # connected, just typed nothing
+    text = await render_questions(store, -1, 118, remind=True)
+    assert text.count("added me on Krillion?") == 1
+    assert "🦑 Zoey <i>(no answers from @zoeyy: have you added me" in text
+    assert "added me" not in await render_questions(store, -1, 118)  # /questions stays clean
+
+    # Still shown in a group where the only linked person is the one who is stuck.
+    await store.add_result(-2, 2, 118, 415, STRIP)
+    assert "@zoeyy" in await render_questions(store, -2, 118, remind=True)

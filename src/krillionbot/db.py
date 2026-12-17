@@ -411,6 +411,19 @@ class Store:
             out.setdefault(r["user_id"], {})[r["idx"]] = r["text"]
         return out
 
+    async def links_without_answers(self, dive: int) -> dict[int, str]:
+        """Linked people we got nothing from for this dive (user -> Krillion username).
+
+        Empty when nobody's answers came in: then the fetch failed, and it isn't their fault.
+        """
+        cur = await self.db.execute(
+            "SELECT user_id, username FROM krillion_links "
+            "WHERE EXISTS (SELECT 1 FROM answers WHERE dive=?) "
+            "AND username NOT IN (SELECT username FROM answers WHERE dive=?)",
+            (dive, dive),
+        )
+        return {r["user_id"]: r["username"] for r in await cur.fetchall()}
+
     # -- the one live board card per chat ----------------------------------------
 
     async def swap_board_message(self, chat_id: int, message_id: int) -> int | None:

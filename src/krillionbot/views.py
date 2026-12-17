@@ -106,12 +106,16 @@ def daily_wrap(dive: int, results: list[Result], ranked: list[Ranked], players: 
 
 
 def questions_board(dive: int, results: list[Result], ranked: list[Ranked], players: dict[int, Player],
-                    prompts: list[str], answers: dict[int, dict[int, str]] | None = None) -> str:
+                    prompts: list[str], answers: dict[int, dict[int, str]] | None = None,
+                    missing: dict[int, str] | None = None) -> str:
     """Each prompt with everyone's emoji for it. Only ever shown for a dive that has closed.
 
     With typed ``answers`` (user -> question index -> text) everyone gets a line of their own.
+    ``missing`` (user -> Krillion username) are linked people whose answers never arrived: they get a
+    note by their name, once, on the first question.
     """
     answers = {r.user_id: answers[r.user_id] for r in ranked if r.user_id in answers} if answers else {}
+    missing = {r.user_id: missing[r.user_id] for r in ranked if r.user_id in missing} if missing else {}
     lines = [f"❓ <b>Dive #{dive} · question by question</b>", f"<i>{fmt_date(dive_date(dive))}</i>"]
     if not ranked:
         lines += ["", "<i>Nobody dived that day.</i>"]
@@ -124,10 +128,15 @@ def questions_board(dive: int, results: list[Result], ranked: list[Ranked], play
         label = escape(prompts[i]) if i < len(prompts) else "<i>(question not saved)</i>"
         lines.append(f"<b>{i + 1}.</b> {label}")
         here = [r.user_id for r in ranked if i < len(strips[r.user_id])]
-        if answers:
+        if answers or missing:
             for u in here:
                 typed = answers.get(u, {}).get(i)
                 said = f": {escape(typed)}" if typed else ""
+                if i == 0 and u in missing:
+                    said = (
+                        f" <i>(no answers from @{escape(missing[u])}: have you added me on Krillion? "
+                        "Is your Krillion ID correct? Send /link to check)</i>"
+                    )
                 lines.append(f"{strips[u][i]} {name_of(players, u)}{said}")
             continue
         picks = [f"{name_of(players, u)} {strips[u][i]}" for u in here]
@@ -348,7 +357,8 @@ HELP = (
     "/me — your own stats\n"
     "/forfeit — the forfeit jar (add / remove). Lowest weekly total draws one; "
     "/forfeit done ticks yours off.\n"
-    "/link yourname — your Krillion username (not Telegram), so your typed answers show after the dive closes. "
+    "/link yourname — your Krillion username (not Telegram), so your typed answers show "
+    "after the dive closes. "
     "/unlink to stop\n"
     "/undo — remove your own last paste if it was wrong\n"
     "/clear — admins: clear a dive, or everything\n"
