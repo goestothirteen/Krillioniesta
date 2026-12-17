@@ -394,11 +394,6 @@ class Store:
         )
         await self.db.commit()
 
-    async def answers_seen(self, username: str) -> bool:
-        """Whether we have ever received this person's answers, i.e. the friend step is done."""
-        cur = await self.db.execute("SELECT 1 FROM answers WHERE username=? LIMIT 1", (username,))
-        return await cur.fetchone() is not None
-
     async def answers(self, dive: int) -> dict[int, dict[int, str]]:
         """Linked Telegram user -> question index -> what they typed."""
         cur = await self.db.execute(

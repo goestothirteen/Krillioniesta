@@ -13,7 +13,7 @@ from . import views
 from .config import Settings
 from .db import Player, Store
 from .dives import current_dive, dive_date, fmt_date, week_dives, week_of_dive, week_start
-from .friends import clean_username
+from .friends import check_username, clean_username
 from .keyboards import board_views, confirm
 from .parser import ParseError, looks_like_result, parse_share
 from .stats import (
@@ -346,9 +346,9 @@ async def on_link(msg: Message, command: CommandObject, store: Store, settings: 
             return
     else:
         username = await store.krillion_username(msg.from_user.id)
-    seen = username is not None and await store.answers_seen(username)
+    status = await check_username(store, settings.krillion_session, username) if username else "unknown"
     await msg.reply(
-        views.link_steps(username, seen, settings.krillion_invite),
+        views.link_steps(username, status, settings.krillion_invite),
         link_preview_options=LinkPreviewOptions(is_disabled=True),
     )
 

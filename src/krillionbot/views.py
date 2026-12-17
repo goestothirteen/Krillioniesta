@@ -315,20 +315,29 @@ def forfeit_list(items: list[tuple[int, str, str | None]], owed: list[Owed] | No
     return "\n".join(lines)
 
 
-def link_steps(username: str | None, seen: bool, invite: str) -> str:
+LINK_STATUS = {
+    "ok": "✅ You're linked as <b>@{u}</b> and I can see your answers. All set!",
+    "waiting": "✅ You're linked as <b>@{u}</b> and connected on Krillion. "
+               "Finish today's dive and your answers will show.",
+    "private": "🔒 I found <b>@{u}</b> on Krillion, but not your answers. Turn on "
+               "“Share my answers with friends” on your Krillion Friends page, then send /link again.",
+    "absent": "❌ I can't find <b>@{u}</b> among the owner's Krillion friends. Do step 1 below, or if that's "
+              "the wrong Krillion ID, send /link with the right one. Then send /link again to check.",
+    "unknown": "🔗 You're linked as <b>@{u}</b>. I can't check Krillion right now, "
+               "so make sure you've done step 1 too.",
+}
+
+
+def link_steps(username: str | None, status: str, invite: str) -> str:
     """Where this person stands, then always the two steps, so the rest of the group can follow them."""
     where = f'<a href="{escape(invite)}">Tap here to add</a>' if invite else "Add"
-    if username and seen:
-        status = f"✅ You're linked as <b>@{escape(username)}</b> and I can see your answers. All set!"
+    top = LINK_STATUS[status].format(u=escape(username)) if username else ""
+    if username and status in {"ok", "waiting"}:
         title = "👥 <b>Everyone else: show your answers here in 2 steps</b>"
-    elif username:
-        status = f"✅ You're linked as <b>@{escape(username)}</b>. Make sure you've done step 1 too."
-        title = "🔗 <b>Show your answers in the group: 2 steps</b>"
     else:
-        status = ""
         title = "🔗 <b>Show your answers in the group: 2 steps</b>"
     parts = [
-        status,
+        top,
         title,
         f"1️⃣ <b>On Krillion:</b> {where} the bot's owner, since I read answers from their Friends page. "
         "Sign in with Google, choose a username if it asks, then tap Add friend. Leave "

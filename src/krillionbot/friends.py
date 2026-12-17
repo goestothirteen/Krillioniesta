@@ -13,7 +13,8 @@ from __future__ import annotations
 import asyncio
 import logging
 import re
-from dataclasses import dataclass
+import time
+from dataclasses import dataclass, field
 from datetime import date
 
 import aiohttp
@@ -40,6 +41,7 @@ class FriendsDay:
     dive: int
     unlocked: bool  # False until the owner has finished that day's dive
     answers: dict[str, list[str | None]]  # krillion username -> one entry per prompt
+    played: dict[str, bool] = field(default_factory=dict)  # everyone on the board -> finished today?
 
 
 def clean_username(raw: str) -> str | None:
@@ -59,9 +61,11 @@ def parse_friends(payload: object) -> FriendsDay | None:
     if not isinstance(board, list):
         return None
     found: dict[str, list[str | None]] = {}
+    played: dict[str, bool] = {}
     for row in board:
         if not isinstance(row, dict) or not isinstance(row.get("username"), str):
             continue
+        played[row["username"].lower()] = row.get("score") is not None
         rounds = row.get("answers")
         if not isinstance(rounds, list) or not 0 < len(rounds) <= MAX_ANSWERS:
             continue
@@ -71,7 +75,7 @@ def parse_friends(payload: object) -> FriendsDay | None:
         found[row["username"].lower()] = [
             " ".join(t.split())[:MAX_LEN] or None if isinstance(t, str) else None for t in texts
         ]
-    return FriendsDay(dive, payload.get("unlocked") is True, found)
+    return FriendsDay(dive, payload.get("unlocked") is True, found, played)
 
 
 async def fetch_friends(session: str) -> FriendsDay:
@@ -121,6 +125,41 @@ async def remember_answers(store: Store, session: str) -> None:
         log.warning("no friends' answers: %s", e)
     except Exception:  # noqa: BLE001
         log.exception("storing friends' answers failed")
+
+
+CHECK_CACHE_SECONDS = 10  # a burst of /link in a group is one request to Krillion
+_last: tuple[float, FriendsDay] | None = None
+_lock = asyncio.Lock()
+
+
+async def check_username(store: Store, session: str, username: str) -> str:
+    """Can we read this person's answers right now? Never raises, and never returns the answers.
+
+    "ok", "waiting" (a friend, hasn't finished today's dive), "private" (finished, but not sharing),
+    "absent" (not on the owner's friends list) or "unknown" (couldn't look).
+    """
+    global _last
+    if not session:
+        return "unknown"
+    try:
+        async with _lock:
+            if _last is None or time.monotonic() - _last[0] > CHECK_CACHE_SECONDS:
+                _last = (time.monotonic(), await fetch_friends(session))
+            day = _last[1]
+        if username in day.answers:
+            await store.save_answers(day.dive, username, day.answers[username])
+            return "ok"
+    except FriendsError as e:
+        log.warning("could not check a username: %s", e)
+        return "unknown"
+    except Exception:  # noqa: BLE001
+        log.exception("checking a username failed")
+        return "unknown"
+    if not day.unlocked:  # the board is hidden until the owner finishes, so it proves nothing
+        return "unknown"
+    if username not in day.played:
+        return "absent"
+    return "private" if day.played[username] else "waiting"
 
 
 async def _check() -> None:

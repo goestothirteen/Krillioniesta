@@ -155,30 +155,45 @@ def test_split_message():
     assert views.split_message("aaa\nbbb\nccc", 7) == ["aaa\nbbb", "ccc"]
 
 
-async def test_link_reply_teaches_the_two_steps(store: Store):
+async def test_link_reply_checks_krillion_and_teaches_the_two_steps(store: Store, site, monkeypatch):
+    monkeypatch.setattr(friends, "CHECK_CACHE_SECONDS", -1)
     replies = []
 
     async def reply(text, **_):
         replies.append(text)
 
     msg = SimpleNamespace(from_user=SimpleNamespace(id=1), reply=reply)
-    settings = SimpleNamespace(krillion_invite="https://krillion.io/friends#invite=abc")
+    invite = "https://krillion.io/friends#invite=abc"
+    settings = SimpleNamespace(krillion_invite=invite, krillion_session="k|s")
 
     async def link(args):
         await on_link(msg, SimpleNamespace(args=args), store, settings)
         return replies[-1]
 
     text = await link(None)
-    assert "1️⃣ <b>On Krillion:</b>" in text and "2️⃣" in text
+    assert text.startswith("🔗 <b>Show your answers") and site["seen"] == []  # not linked: nothing to check
     assert '<a href="https://krillion.io/friends#invite=abc">' in text
     assert text.index("Add friend") < text.index("/link squidfan")  # they learn their name on Krillion first
     assert "Krillion username" in await link("two words") and await store.krillion_username(1) is None
+
+    assert "can't find <b>@stranger</b>" in await link("stranger")
+    assert "Finish today's dive" in await link("notyet")
+    assert "Share my answers" in (await link("private")).split("\n\n")[0]
     text = await link("@Zoey")
-    assert "linked as <b>@zoey</b>. Make sure you've done step 1" in text and "2️⃣" in text
-    await store.save_answers(118, "zoey", ["flamingo"])
-    text = await link(None)
-    assert "All set" in text and "Everyone else" in text  # still teaches the rest of the group
-    assert "1️⃣" in text and "2️⃣" in text and "#invite=abc" in text
+    assert "All set" in text and "Everyone else" in text and "1️⃣" in text and "2️⃣" in text
+    assert "flamingo" not in "".join(replies)  # never spoils the answers
+    assert await store.answers(118) == {1: {0: "flamingo", 1: "rose gold"}}
+
+    site["feed"] = feed(unlocked=False, leaderboard=[])  # the owner hasn't finished: don't accuse anyone
+    assert "can't check Krillion right now" in await link(None)
+    site["token_status"] = 400
+    assert "can't check Krillion right now" in await link(None)
+
+
+async def test_burst_of_checks_is_one_request(store: Store, site, monkeypatch):
+    monkeypatch.setattr(friends, "_last", None)
+    assert [await friends.check_username(store, "k|s", u) for u in ("zoey", "stranger")] == ["ok", "absent"]
+    assert len(site["seen"]) == 1
 
 
 async def test_linked_people_without_answers_get_one_note(store: Store):
