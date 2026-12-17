@@ -13,6 +13,7 @@ from . import views
 from .config import Settings
 from .db import Player, Store
 from .dives import current_dive, dive_date, fmt_date, week_dives, week_of_dive, week_start
+from .friends import clean_username
 from .keyboards import board_views, confirm
 from .parser import ParseError, looks_like_result, parse_share
 from .stats import (
@@ -52,11 +53,24 @@ async def render_today(store: Store, chat_id: int, dive: int) -> str:
     return views.today_board(dive, results, daily_board(results), players, waiting, live)
 
 
-async def render_questions(store: Store, chat_id: int, dive: int) -> str:
+async def render_questions(store: Store, chat_id: int, dive: int, typed: bool = True) -> str:
     """Question by question — callers only pass a dive that has already closed (no spoilers)."""
     results = await store.results_for_dive(chat_id, dive)
     players = await store.players(chat_id)
-    return views.questions_board(dive, results, daily_board(results), players, await store.prompts(dive))
+    answers = await store.answers(dive) if typed else None
+    return views.questions_board(
+        dive, results, daily_board(results), players, await store.prompts(dive), answers
+    )
+
+
+async def render_questions_card(store: Store, chat_id: int, dive: int) -> str:
+    """The same, for a board card, which has to fit in one message."""
+    text = await render_questions(store, chat_id, dive)
+    if len(text) <= views.MAX_MESSAGE:
+        return text
+    bare = await render_questions(store, chat_id, dive, typed=False)
+    note = "\n\n<i>Too many answers to fit here — they're in the nightly post.</i>"
+    return views.split_message(bare, views.MAX_MESSAGE - len(note))[0] + note
 
 
 async def render_week(store: Store, chat_id: int, monday, final: bool, announce: bool = False) -> str:
@@ -105,7 +119,7 @@ async def render_view(key: str, store: Store, chat_id: int, user: User) -> str:
         case "yesterday":
             return await render_today(store, chat_id, today - 1)
         case "questions":
-            return await render_questions(store, chat_id, today - 1)  # the last dive that closed
+            return await render_questions_card(store, chat_id, today - 1)  # the last dive that closed
         case "week":
             return await render_week(store, chat_id, monday, final=False)
         case "lastweek":
@@ -305,6 +319,41 @@ async def on_pastehelp(msg: Message) -> None:
         "Krillion #118 🦐\n415\n\n🦑🦑🦑🏮🦑🦑🐟\n\n"
         "I check the emoji add up to the score, so don't tidy it."
     )
+
+
+# -- showing typed answers -----------------------------------------------------------
+
+
+@router.message(Command("link"))
+async def on_link(msg: Message, command: CommandObject, store: Store) -> None:
+    """Opt in: your Krillion username, so your typed answers appear once a dive has closed."""
+    if msg.from_user is None:
+        return
+    arg = (command.args or "").strip()
+    if not arg:
+        mine = await store.krillion_username(msg.from_user.id)
+        now = f"You're linked as <b>@{views.escape(mine)}</b>." if mine else "You're not linked yet."
+        await msg.reply(f"{now}\nSend /link followed by your Krillion username, e.g. /link squidfan")
+        return
+    username = clean_username(arg)
+    if username is None:
+        await msg.reply("That doesn't look like a Krillion username. It's the @name on your Friends page.")
+        return
+    if not await store.link_krillion(msg.from_user.id, username):
+        await msg.reply(f"@{views.escape(username)} is already linked to someone else.")
+        return
+    await msg.reply(
+        f"🔗 Linked to <b>@{views.escape(username)}</b>. Once a dive closes, your answers show in the "
+        "question-by-question post of every group where you pasted that day's result. /unlink to stop."
+    )
+
+
+@router.message(Command("unlink"))
+async def on_unlink(msg: Message, store: Store) -> None:
+    if msg.from_user is None:
+        return
+    gone = await store.unlink_krillion(msg.from_user.id)
+    await msg.reply("Unlinked. Your answers won't be shown." if gone else "You weren't linked.")
 
 
 # -- fixing mistakes ---------------------------------------------------------------

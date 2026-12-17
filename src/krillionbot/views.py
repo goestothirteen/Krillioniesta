@@ -10,6 +10,7 @@ from .dives import dive_date, fmt_date
 from .parser import MAX_SCORE, TIER_ORDER, TIERS, ShareResult
 from .stats import AllTime, Ranked, WeekRow, rank, week_losers
 
+MAX_MESSAGE = 4096  # Telegram's limit for one message
 MEDALS = {1: "🥇", 2: "🥈", 3: "🥉"}
 
 
@@ -105,8 +106,12 @@ def daily_wrap(dive: int, results: list[Result], ranked: list[Ranked], players: 
 
 
 def questions_board(dive: int, results: list[Result], ranked: list[Ranked], players: dict[int, Player],
-                    prompts: list[str]) -> str:
-    """Each prompt with everyone's emoji for it. Only ever shown for a dive that has closed."""
+                    prompts: list[str], answers: dict[int, dict[int, str]] | None = None) -> str:
+    """Each prompt with everyone's emoji for it. Only ever shown for a dive that has closed.
+
+    With typed ``answers`` (user -> question index -> text) everyone gets a line of their own.
+    """
+    answers = {r.user_id: answers[r.user_id] for r in ranked if r.user_id in answers} if answers else {}
     lines = [f"❓ <b>Dive #{dive} · question by question</b>", f"<i>{fmt_date(dive_date(dive))}</i>"]
     if not ranked:
         lines += ["", "<i>Nobody dived that day.</i>"]
@@ -118,10 +123,32 @@ def questions_board(dive: int, results: list[Result], ranked: list[Ranked], play
         lines.append("")
         label = escape(prompts[i]) if i < len(prompts) else "<i>(question not saved)</i>"
         lines.append(f"<b>{i + 1}.</b> {label}")
-        picks = [f"{name_of(players, r.user_id)} {strips[r.user_id][i]}"
-                 for r in ranked if i < len(strips[r.user_id])]
+        here = [r.user_id for r in ranked if i < len(strips[r.user_id])]
+        if answers:
+            for u in here:
+                typed = answers.get(u, {}).get(i)
+                said = f": {escape(typed)}" if typed else ""
+                lines.append(f"{strips[u][i]} {name_of(players, u)}{said}")
+            continue
+        picks = [f"{name_of(players, u)} {strips[u][i]}" for u in here]
         lines.append("      " + " · ".join(picks))
     return "\n".join(lines)
+
+
+def split_message(text: str, limit: int = MAX_MESSAGE) -> list[str]:
+    """Cut a long board into messages Telegram will accept: between blocks, or between lines if it must."""
+    parts: list[str] = []
+    current = ""
+    for block in text.split("\n\n"):
+        pieces = [block] if len(block) <= limit else block.split("\n")
+        for n, piece in enumerate(pieces):
+            glue = "\n" if n else "\n\n"
+            if current and len(current) + len(glue) + len(piece) > limit:
+                parts.append(current)
+                current = piece
+            else:
+                current = current + glue + piece if current else piece
+    return [*parts, current]
 
 
 # -- weekly ------------------------------------------------------------------
@@ -295,6 +322,8 @@ HELP = (
     "/me — your own stats\n"
     "/forfeit — the forfeit jar (add / remove). Lowest weekly total draws one; "
     "/forfeit done ticks yours off.\n"
+    "/link yourname — your Krillion username, so your typed answers show after the dive closes. "
+    "/unlink to stop\n"
     "/undo — remove your own last paste if it was wrong\n"
     "/clear — admins: clear a dive, or everything\n"
     "/tiers — what each emoji is worth\n\n"

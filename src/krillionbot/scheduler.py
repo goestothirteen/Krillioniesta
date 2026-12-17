@@ -14,6 +14,7 @@ from . import views
 from .config import Settings
 from .db import Store
 from .dives import NY, SG, current_dive, dive_date, week_of_dive
+from .friends import remember_answers
 from .handlers import active_players, close_week, render_questions
 from .questions import remember_today
 from .stats import daily_board
@@ -40,7 +41,8 @@ async def wrap_dive(bot: Bot, store: Store, chat_id: int, dive: int) -> None:
         players = await store.players(chat_id)
         await _send(bot, store, chat_id, views.daily_wrap(dive, results, daily_board(results), players))
         # The dive is over, so the questions can come out.
-        await _send(bot, store, chat_id, await render_questions(store, chat_id, dive))
+        for part in views.split_message(await render_questions(store, chat_id, dive)):
+            await _send(bot, store, chat_id, part)
 
     if dive_date(dive).weekday() == 6:  # Sunday closes the week
         monday = week_of_dive(dive)
@@ -49,15 +51,17 @@ async def wrap_dive(bot: Bot, store: Store, chat_id: int, dive: int) -> None:
             await _send(bot, store, chat_id, await close_week(store, chat_id, monday))
 
 
-async def daily_job(bot: Bot, store: Store) -> None:
+async def daily_job(bot: Bot, store: Store, session: str = "") -> None:
     dive = current_dive()  # runs minutes before reset, so this is the closing dive
     await remember_today(store)  # normally already stored by the evening job; this is the last chance
+    await remember_answers(store, session)
     for chat_id in await store.chat_ids():
         await wrap_dive(bot, store, chat_id, dive)
 
 
-async def nudge_job(bot: Bot, store: Store) -> None:
+async def nudge_job(bot: Bot, store: Store, session: str = "") -> None:
     await remember_today(store)
+    await remember_answers(store, session)  # a backup in case the closing fetch fails
     dive = current_dive()
     for chat_id in await store.chat_ids():
         posted = {r.user_id for r in await store.results_for_dive(chat_id, dive)}
@@ -84,7 +88,7 @@ def build_scheduler(bot: Bot, store: Store, settings: Settings) -> AsyncIOSchedu
     sched.add_job(
         daily_job,
         CronTrigger(hour=wrap_at.hour, minute=wrap_at.minute, timezone=NY),
-        args=[bot, store],
+        args=[bot, store, settings.krillion_session],
         id="daily_wrap",
         misfire_grace_time=3600,
         coalesce=True,
@@ -93,7 +97,7 @@ def build_scheduler(bot: Bot, store: Store, settings: Settings) -> AsyncIOSchedu
         sched.add_job(
             nudge_job,
             CronTrigger(hour=settings.nudge_hour_sgt, minute=0, timezone=SG),
-            args=[bot, store],
+            args=[bot, store, settings.krillion_session],
             id="nudge",
             misfire_grace_time=1800,
             coalesce=True,

@@ -39,6 +39,10 @@ against the score, so an edited paste is rejected. Unlimited results
   everyone's emoji. The prompts come from the feed krillion.io's own page uses
   (`questions.py`, best-effort, once or twice a day). Never shown for a dive
   that is still open. `/questions` shows the last closed dive.
+- Typed answers: if the owner's Krillion sign-in is saved (below), that post also shows what people
+  typed. Only for people who added the owner as a Krillion friend with answer sharing on, and who
+  sent the bot `/link theirusername`. `/unlink` stops it. The owner has to finish the day's dive
+  before the wrap, or Krillion keeps the answers locked and the post is emoji only.
 - Evening nudge (21:00 SGT) tagging anyone active in the last 7 dives who
   hasn't posted today's.
 - `/today` `/yesterday` `/week` `/week last` `/alltime` `/flops` `/me` `/forfeit` `/tiers` `/help`
@@ -56,6 +60,21 @@ someone pastes — late entries land on the right day.
 4. `docker compose up -d --build`, then `docker compose logs -f`.
 5. Add the bot to the group. It says hello; paste a result.
 
+### Showing typed answers (optional)
+
+The bot reads the owner's Krillion Friends page (`friends.py`, unofficial, best-effort).
+
+1. On a computer, sign in at krillion.io, press F12, open **Console**, and run this. It copies your
+   saved Krillion sign-in to the clipboard:
+
+   ```js
+   {const put=copy;indexedDB.open('firebaseLocalStorageDb').onsuccess=e=>{e.target.result.transaction('firebaseLocalStorage').objectStore('firebaseLocalStorage').getAll().onsuccess=r=>{const u=r.target.result.map(x=>x.value).find(v=>v?.stsTokenManager&&!v.isAnonymous);if(u){put(u.apiKey+'|'+u.stsTokenManager.refreshToken);console.log('Copied')}else console.log('Not signed in')}}}
+   ```
+2. Add it to `.env` on the server as `KRILLION_SESSION='…'`. Treat it like a password: never commit
+   it or paste it in a chat.
+3. `docker compose up -d --build`, then `docker compose exec bot python -m krillionbot.friends`. It
+   says whether the sign-in works and whose answers are visible, without showing any.
+
 ## Develop
 
 ```bash
@@ -69,6 +88,7 @@ uv run ruff check src tests
 ```
 src/krillionbot/
   parser.py     share-text → (dive, score, tiers); validates the sum
+  friends.py    typed answers from the owner's Krillion Friends page
   dives.py      dive number ↔ date, weeks, reset time (New York midnight)
   db.py         SQLite store (aiosqlite): chats, players, results, forfeits
   stats.py      pure leaderboard maths: daily rank, weekly totals, all-time, streaks

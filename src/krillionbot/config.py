@@ -12,6 +12,8 @@ class Settings(BaseSettings):
     nudge_hour_sgt: int = 21
     # Minutes before the next dive opens to post the day's wrap-up.
     wrap_minutes_before_reset: int = 10
+    # The owner's saved Krillion sign-in, for friends' typed answers. Empty turns that off.
+    krillion_session: str = ""
     log_level: str = "INFO"
 
 

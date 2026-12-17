@@ -53,6 +53,17 @@ CREATE TABLE IF NOT EXISTS prompts (
     text        TEXT NOT NULL,
     PRIMARY KEY (dive, idx)
 );
+CREATE TABLE IF NOT EXISTS krillion_links (
+    user_id     INTEGER PRIMARY KEY,   -- the same person in every chat
+    username    TEXT NOT NULL UNIQUE   -- krillion.io username, lower case
+);
+CREATE TABLE IF NOT EXISTS answers (
+    dive        INTEGER NOT NULL,
+    username    TEXT NOT NULL,
+    idx         INTEGER NOT NULL,
+    text        TEXT,                  -- NULL when they left it blank
+    PRIMARY KEY (dive, username, idx)
+);
 CREATE TABLE IF NOT EXISTS board_msgs (
     chat_id     INTEGER PRIMARY KEY,
     message_id  INTEGER NOT NULL
@@ -349,6 +360,51 @@ class Store:
     async def prompts(self, dive: int) -> list[str]:
         cur = await self.db.execute("SELECT text FROM prompts WHERE dive=? ORDER BY idx", (dive,))
         return [r["text"] for r in await cur.fetchall()]
+
+    # -- krillion usernames and typed answers (shared by every chat) ---------------
+
+    async def link_krillion(self, user_id: int, username: str) -> bool:
+        """Tie a Telegram user to a Krillion username. False if someone else already has it."""
+        cur = await self.db.execute("SELECT user_id FROM krillion_links WHERE username=?", (username,))
+        row = await cur.fetchone()
+        if row is not None and row["user_id"] != user_id:
+            return False
+        await self.db.execute(
+            "INSERT INTO krillion_links (user_id, username) VALUES (?, ?) "
+            "ON CONFLICT(user_id) DO UPDATE SET username=excluded.username",
+            (user_id, username),
+        )
+        await self.db.commit()
+        return True
+
+    async def unlink_krillion(self, user_id: int) -> bool:
+        cur = await self.db.execute("DELETE FROM krillion_links WHERE user_id=?", (user_id,))
+        await self.db.commit()
+        return cur.rowcount == 1
+
+    async def krillion_username(self, user_id: int) -> str | None:
+        cur = await self.db.execute("SELECT username FROM krillion_links WHERE user_id=?", (user_id,))
+        row = await cur.fetchone()
+        return row["username"] if row else None
+
+    async def save_answers(self, dive: int, username: str, texts: list[str | None]) -> None:
+        await self.db.executemany(
+            "INSERT OR REPLACE INTO answers (dive, username, idx, text) VALUES (?, ?, ?, ?)",
+            [(dive, username, i, t) for i, t in enumerate(texts)],
+        )
+        await self.db.commit()
+
+    async def answers(self, dive: int) -> dict[int, dict[int, str]]:
+        """Linked Telegram user -> question index -> what they typed."""
+        cur = await self.db.execute(
+            "SELECT l.user_id, a.idx, a.text FROM answers a JOIN krillion_links l ON l.username = a.username "
+            "WHERE a.dive=? AND a.text IS NOT NULL",
+            (dive,),
+        )
+        out: dict[int, dict[int, str]] = {}
+        for r in await cur.fetchall():
+            out.setdefault(r["user_id"], {})[r["idx"]] = r["text"]
+        return out
 
     # -- the one live board card per chat ----------------------------------------
 
